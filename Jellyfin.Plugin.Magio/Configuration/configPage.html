@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Magio GO</title>
+</head>
+<body>
+<div id="MagioConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h1>Magio GO</h1>
+            <p>Channels and guide are added to Live TV once the account is saved. The first guide download takes a few minutes, because Magio limits how fast it can be read.</p>
+            <form id="MagioConfigForm">
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="MagioUsername" label="User name" autocomplete="off">
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="password" id="MagioPassword" label="Password" autocomplete="new-password">
+                </div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="MagioMaxHeight" label="Video quality">
+                        <option value="0">Best available</option>
+                        <option value="1080">Up to 1080p</option>
+                        <option value="720">Up to 720p</option>
+                        <option value="576">Up to 576p</option>
+                    </select>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="MagioEnableLiveTv">
+                        <span>Live TV</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Adds a Magio tuner and guide. Turning this off removes them.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="MagioEnableCatchup">
+                        <span>Archive</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Shows the last seven days under Channels.</div>
+                </div>
+                <details>
+                    <summary>Advanced</summary>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="text" id="MagioDeviceName" label="Device name">
+                        <div class="fieldDescription">The name this server gets in the account's device list. It counts towards the device limit; changing it registers another device.</div>
+                    </div>
+                    <div class="selectContainer">
+                        <select is="emby-select" id="MagioDeviceType" label="Device type">
+                            <option value="OTT_STB">Set-top box</option>
+                            <option value="OTT_ANDROID">Android</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="url" id="MagioApiUrl" label="API address">
+                        <div class="fieldDescription">Your user name and password are sent here.</div>
+                    </div>
+                </details>
+                <br>
+                <button is="emby-button" type="submit" class="raised button-submit block"><span>Save and test</span></button>
+                <p id="MagioResult" role="status"></p>
+            </form>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            const pluginId = '5f0c7a52-2f1c-4f0b-9f5e-6a1f3c0b7d94';
+            const page = document.querySelector('#MagioConfigPage');
+            const field = name => page.querySelector('#Magio' + name);
+            const texts = ['Username', 'Password', 'DeviceName', 'DeviceType', 'ApiUrl'];
+            const checks = ['EnableLiveTv', 'EnableCatchup'];
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    texts.forEach(name => { field(name).value = config[name] || ''; });
+                    checks.forEach(name => { field(name).checked = config[name]; });
+                    field('MaxHeight').value = String(config.MaxHeight || 0);
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            page.querySelector('#MagioConfigForm').addEventListener('submit', function (event) {
+                event.preventDefault();
+                const result = field('Result');
+                result.textContent = '';
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    texts.forEach(name => { config[name] = field(name).value; });
+                    checks.forEach(name => { config[name] = field(name).checked; });
+                    config.MaxHeight = parseInt(field('MaxHeight').value, 10);
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
+                }).then(function () {
+                    if (!field('Username').value || !field('Password').value) {
+                        return { Success: false, Error: 'Saved. Enter a user name and password to use Magio GO.' };
+                    }
+                    return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Magio/Test'), dataType: 'json' });
+                }).then(function (answer) {
+                    result.textContent = answer.Success
+                        ? 'Saved. Signed in to Magio GO: ' + answer.Channels + ' channels, ' + answer.Archive + ' with an archive.'
+                        : answer.Error;
+                }).catch(function () {
+                    result.textContent = 'The settings could not be saved or tested. The server log has the details.';
+                }).finally(function () {
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
